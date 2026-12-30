@@ -1,0 +1,13 @@
+
+node_modules
+.next
+.git
+.env
+.env.*
+!.env.example
+*.log
+*.zip
+public/uploads
+/components/CartQuantityClient-api.tsx
+/components/CartQuantityClient-new.tsx
+/prisma/202612090001_convert_product_prices_to_bigint_backup/
