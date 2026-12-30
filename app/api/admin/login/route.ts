@@ -16,13 +16,28 @@ function safeCompare(value: string, expected: string): boolean {
   return timingSafeEqual(valueBuffer, expectedBuffer);
 }
 
+
 function createLoginResponse(
   request: NextRequest,
   email: string,
   browserForm: boolean,
 ) {
+  const forwardedHost = request.headers
+    .get("x-forwarded-host")
+    ?.split(",")[0]
+    .trim();
+
+  const forwardedProto = request.headers
+    .get("x-forwarded-proto")
+    ?.split(",")[0]
+    .trim();
+
+  const publicOrigin = forwardedHost
+    ? `${forwardedProto || "https"}://${forwardedHost}`
+    : new URL(request.url).origin;
+
   const response = browserForm
-    ? NextResponse.redirect(new URL("/admin", request.url), 303)
+    ? NextResponse.redirect(new URL("/admin", publicOrigin), 303)
     : NextResponse.json({ success: true });
 
   response.cookies.set(ADMIN_COOKIE, createAdminToken(email), {
@@ -37,37 +52,47 @@ function createLoginResponse(
   return response;
 }
 
+
 export async function POST(request: NextRequest) {
   try {
     const browserForm =
       request.headers.get("accept")?.includes("text/html") ?? false;
 
-  const origin = request.headers.get("origin");
-const requestOrigin = new URL(request.url).origin;
-const fetchSite = request.headers.get("sec-fetch-site");
+    // تشخیص آدرس عمومی سایت پشت Proxy
+    const forwardedHost = request.headers
+      .get("x-forwarded-host")
+      ?.split(",")[0]
+      .trim();
 
-console.log("ADMIN LOGIN ORIGIN CHECK:", {
-  origin,
-  requestOrigin,
-  fetchSite,
-  forwardedHost: request.headers.get("x-forwarded-host"),
-  forwardedProto: request.headers.get("x-forwarded-proto"),
-});
+    const forwardedProto = request.headers
+      .get("x-forwarded-proto")
+      ?.split(",")[0]
+      .trim();
 
-if (origin && origin !== requestOrigin) {
-  return NextResponse.json(
-    { error: "درخواست غیرمجاز است" },
-    { status: 403 },
-  );
-}
+    const requestOrigin = forwardedHost
+      ? `${forwardedProto || "https"}://${forwardedHost}`
+      : new URL(request.url).origin;
 
-if (fetchSite === "cross-site") {
-  return NextResponse.json(
-    { error: "درخواست غیرمجاز است" },
-    { status: 403 },
-  );
-}
-    if (request.headers.get("sec-fetch-site") === "cross-site") {
+    const origin = request.headers.get("origin");
+    const fetchSite = request.headers.get("sec-fetch-site");
+
+    console.log("ADMIN LOGIN ORIGIN CHECK:", {
+      origin,
+      requestOrigin,
+      fetchSite,
+      forwardedHost,
+      forwardedProto,
+    });
+
+    // جلوگیری از درخواست Cross-Origin
+    if (origin && origin !== requestOrigin) {
+      return NextResponse.json(
+        { error: "درخواست غیرمجاز است" },
+        { status: 403 },
+      );
+    }
+
+    if (fetchSite === "cross-site") {
       return NextResponse.json(
         { error: "درخواست غیرمجاز است" },
         { status: 403 },
@@ -131,7 +156,7 @@ if (fetchSite === "cross-site") {
     if (!validEmail || !validPassword) {
       if (browserForm) {
         return NextResponse.redirect(
-          new URL("/admin/login?error=invalid", request.url),
+          new URL("/admin/login?error=invalid", requestOrigin),
           303,
         );
       }
@@ -152,3 +177,4 @@ if (fetchSite === "cross-site") {
     );
   }
 }
+
