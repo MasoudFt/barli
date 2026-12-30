@@ -1,0 +1,108 @@
+generator client {
+  provider = "prisma-client"
+  output   = "../src/generated/prisma"
+}
+
+datasource db {
+  provider = "postgresql"
+}
+
+model Product {
+  id                 String   @id @default(cuid())
+  name               String
+  code               String   @unique
+  slug               String   @unique
+  description        String
+  category           String   @default("")
+  material           String
+  customFabric       String   @default("")
+  hasCloche          Boolean  @default(false)
+  clochePrice BigInt?
+
+  customDescription  String   @default("")
+  customMeasurements Json     @default("[]")
+  colour             String
+  sizes              String[]
+ price       BigInt 
+  image              String
+  order              Int
+  createdAt          DateTime @default(now())
+  updatedAt          DateTime @updatedAt
+}
+
+model User {
+  id           String        @id @default(cuid())
+  name         String
+  email        String        @unique
+  password     String
+  phone        String        @default("")
+  address      String        @default("")
+  createdAt    DateTime      @default(now())
+  updatedAt    DateTime      @updatedAt
+  transactions Transaction[]
+  supportTickets SupportTicket[]
+  measurements Measurement?
+}
+
+model Transaction {
+  id        String   @id @default(cuid())
+  userId    String
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  products  Json
+  total     BigInt
+  status    String   @default("pending")
+  createdAt DateTime @default(now())
+}
+model Banner {
+  id        String   @id @default(cuid())
+  title     String   @default("")
+  image     String
+  link      String   @default("")
+  isActive  Boolean  @default(true)
+  order     Int      @default(0)
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+model Measurement {
+  id        String   @id @default(cuid())
+  userId    String   @unique
+  user      User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  height    Float?
+  chest     Float?
+  waist     Float?
+  hips      Float?
+  other     String   @default("")
+
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+}
+
+model SupportTicket {
+  id        String           @id @default(cuid())
+  userId    String
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  title     String
+  status    String           @default("pending")
+  messages  SupportMessage[]
+
+  createdAt DateTime         @default(now())
+  updatedAt DateTime         @updatedAt
+
+  @@index([userId, createdAt])
+  @@index([status, createdAt])
+}
+
+model SupportMessage {
+  id        String        @id @default(cuid())
+  ticketId  String
+  ticket    SupportTicket @relation(fields: [ticketId], references: [id], onDelete: Cascade)
+
+  sender    String
+  message   String
+
+  createdAt DateTime      @default(now())
+
+  @@index([ticketId, createdAt])
+}

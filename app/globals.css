@@ -1,26 +1,141 @@
 @import "tailwindcss";
 
+@font-face {
+  font-family: "IRANSansX";
+  src: url("/font/IRANSansX-Regular.woff2") format("woff2");
+  font-weight: 400;
+  font-style: normal;
+  font-display: swap;
+}
+
 :root {
-  --background: #ffffff;
-  --foreground: #171717;
+  --background: #f4efe6;
+  --foreground: #241f1f;
+  --cherry: #7a2030;
+  --cream: #fffaf2;
 }
 
-@theme inline {
-  --color-background: var(--background);
-  --color-foreground: var(--foreground);
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+html.dark {
+  --background: #1f1a1a;
+  --foreground: #f5efe5;
 }
 
-@media (prefers-color-scheme: dark) {
-  :root {
-    --background: #0a0a0a;
-    --foreground: #ededed;
-  }
+html {
+  scroll-behavior: smooth;
+  -webkit-text-size-adjust: 100%;
 }
 
 body {
+  overscroll-behavior-y: contain;
+  touch-action: pan-x pan-y;
+}
+
+html.dark body {
+  background: #1f1a1a;
+  color: #f5efe5;
+}
+
+html.dark .bg-\[\#d8d6d0\] {
+  background-color: #242421 !important;
+}
+
+html.dark .bg-\[\#eceae4\] {
+  background-color: #30302d !important;
+}
+
+html.dark .bg-\[\#f4efe6\] {
+  background-color: #1f1a1a !important;
+}
+
+html.dark .bg-\[\#fffaf2\],
+html.dark .bg-\[\#ebe4d8\] {
+  background-color: #2a2424 !important;
+}
+
+html.dark .text-\[\#171717\] {
+  color: #e9e4d8 !important;
+}
+
+html.dark .text-\[\#241f1f\] {
+  color: #f5efe5 !important;
+}
+
+html.dark .border-black {
+  border-color: #e9e4d8 !important;
+}
+
+html.dark .border-\[\#7a2030\]\/10 {
+  border-color: rgba(245, 239, 229, 0.12) !important;
+}
+
+html.dark .text-red-800 {
+  color: #fca5a5 !important;
+}
+
+html.dark .border-red-800\/20 {
+  border-color: rgba(252, 165, 165, 0.35) !important;
+}
+
+html.dark .theme-toggle {
+  background-color: #30302d;
+  color: #e9e4d8;
+  border-color: #e9e4d8;
+}
+
+html.dark .theme-toggle:hover {
+  background-color: #e9e4d8;
+  color: #171717;
+}
+
+* {
+  box-sizing: border-box;
+}
+
+html,
+body {
+  width: 100%;
+  min-height: 100%;
+  margin: 0;
   background: var(--background);
   color: var(--foreground);
-  font-family: Arial, Helvetica, sans-serif;
 }
+
+body {
+  font-family: "IRANSansX", Tahoma, Arial, Helvetica, sans-serif;
+  -webkit-font-smoothing: antialiased;
+}
+
+::selection {
+  background: #7a2030;
+  color: #fffaf2;
+}
+
+/* BARLI dark-theme contrast */
+html.dark .app-header,
+html.dark .app-header a { color: #f5efe5; }
+html.dark .app-header { background-color: #1f1a1a; border-color: rgba(245, 239, 229, 0.16); }
+html.dark .app-header a:hover,
+html.dark .app-header a:focus-visible { color: #f0aab5; }
+html.dark .app-label,
+html.dark h1,
+html.dark h2,
+html.dark h3,
+html.dark label { color: #f5efe5; }
+html.dark input:not([type="checkbox"]):not([type="radio"]),
+html.dark textarea,
+html.dark select,
+html.dark .app-input { background-color: #2a2424; color: #f5efe5; border-color: rgba(245, 239, 229, 0.28); color-scheme: dark; }
+html.dark input::placeholder,
+html.dark textarea::placeholder { color: rgba(245, 239, 229, 0.58); opacity: 1; }
+html.dark input:focus,
+html.dark textarea:focus,
+html.dark select:focus,
+html.dark .app-input:focus { border-color: #f0aab5; outline: none; box-shadow: 0 0 0 3px rgba(215, 138, 152, 0.12); }
+html.dark select { appearance: auto; }
+html.dark select option { background-color: #2a2424; color: #f5efe5; }
+html.dark select option:checked,
+html.dark select option:hover { background-color: #d78a98; color: #1f1a1a; }
+html.dark [data-support-page] [class*="border-[#7a2030]"] { border-color: rgba(245, 239, 229, 0.16); }
+html.dark [data-support-page] [class*="bg-[#fffaf2]"] { background-color: #2a2424; }
+html.dark [data-support-page] [class*="text-[#241f1f]"] { color: #f5efe5; }
+html.dark [data-support-page] [class*="text-[#7a2030]"] { color: #f0aab5; }

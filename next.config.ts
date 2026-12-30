@@ -1,12 +1,18 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  /* config options here */
-  experimental: {
-    agentFeedback: true,
-  },
+  experimental: { agentFeedback: true },
   cacheComponents: true,
   partialPrefetching: true,
+  allowedDevOrigins: [
+    "192.168.26.197",
+    "127.0.0.1",
+    "localhost",
+    "http://192.168.26.197:3000",
+  ],
+  images: {
+    unoptimized: true,
+  },
   turbopack: {
     rules: {
       "*.css": {

@@ -1,0 +1,132 @@
+
+import { cookies } from "next/headers";
+import { NextRequest, NextResponse } from "next/server";
+
+const CART_COOKIE = "spatial_cart";
+const MAX_CART_ITEMS = 100;
+const MAX_CART_COOKIE_SIZE = 12_000;
+const MAX_QUANTITY = 99;
+
+type CartItem = {
+  id: string;
+  quantity: number;
+  [key: string]: unknown;
+};
+
+function isValidCart(value: unknown): value is CartItem[] {
+  return (
+    Array.isArray(value) &&
+    value.length <= MAX_CART_ITEMS &&
+    value.every(
+      (item) =>
+        item !== null &&
+        typeof item === "object" &&
+        !Array.isArray(item) &&
+        typeof item.id === "string" &&
+        item.id.length > 0 &&
+        item.id.length <= 100 &&
+        Number.isSafeInteger(item.quantity) &&
+        item.quantity >= 1 &&
+        item.quantity <= MAX_QUANTITY,
+    )
+  );
+}
+
+export async function POST(request: NextRequest) {
+  try {
+    let body: unknown;
+
+    try {
+      body = await request.json();
+    } catch {
+      return NextResponse.json(
+        { error: "شناسه محصول نامعتبر است" },
+        { status: 400 },
+      );
+    }
+
+    if (
+      body === null ||
+      typeof body !== "object" ||
+      Array.isArray(body)
+    ) {
+      return NextResponse.json(
+        { error: "شناسه محصول نامعتبر است" },
+        { status: 400 },
+      );
+    }
+
+    const { id } = body as { id?: unknown };
+
+    if (
+      typeof id !== "string" ||
+      !id.trim() ||
+      id.length > 100
+    ) {
+      return NextResponse.json(
+        { error: "شناسه محصول نامعتبر است" },
+        { status: 400 },
+      );
+    }
+
+    const cookieStore = await cookies();
+    const rawCart = cookieStore.get(CART_COOKIE)?.value || "[]";
+
+    if (rawCart.length > MAX_CART_COOKIE_SIZE) {
+      return NextResponse.json(
+        { error: "سبد خرید نامعتبر است" },
+        { status: 400 },
+      );
+    }
+
+    let parsedCart: unknown;
+
+    try {
+      parsedCart = JSON.parse(rawCart);
+    } catch {
+      return NextResponse.json(
+        { error: "سبد خرید نامعتبر است" },
+        { status: 400 },
+      );
+    }
+
+    if (!isValidCart(parsedCart)) {
+      return NextResponse.json(
+        { error: "سبد خرید نامعتبر است" },
+        { status: 400 },
+      );
+    }
+
+    const itemExists = parsedCart.some((item) => item.id === id);
+
+    if (!itemExists) {
+      return NextResponse.json(
+        { error: "محصول در سبد خرید وجود ندارد" },
+        { status: 404 },
+      );
+    }
+
+    const updatedCart = parsedCart.filter((item) => item.id !== id);
+
+    cookieStore.set(
+      CART_COOKIE,
+      JSON.stringify(updatedCart),
+      {
+        httpOnly: true,
+        sameSite: "lax",
+        secure: process.env.NODE_ENV === "production",
+        path: "/",
+        maxAge: 30 * 86400,
+      },
+    );
+
+    return NextResponse.json({ success: true });
+  } catch (error) {
+    console.error("Cart remove failed:", error);
+
+    return NextResponse.json(
+      { error: "حذف محصول ناموفق بود" },
+      { status: 500 },
+    );
+  }
+}
