@@ -13,6 +13,8 @@ ENV DATABASE_URL="postgresql://postgres:build-placeholder@localhost:5432/postgre
 
 COPY --from=deps /app/node_modules ./node_modules
 COPY . .
+RUN ls -la ./components && test -f ./components/CartQuantityClient-api.tsx
+
 
 ENV NEXT_TELEMETRY_DISABLED=1
 
