@@ -42,16 +42,31 @@ export async function POST(request: NextRequest) {
     const browserForm =
       request.headers.get("accept")?.includes("text/html") ?? false;
 
-    // جلوگیری از درخواست‌های Cross-Origin
-    const origin = request.headers.get("origin");
+  const origin = request.headers.get("origin");
+const requestOrigin = new URL(request.url).origin;
+const fetchSite = request.headers.get("sec-fetch-site");
 
-    if (origin && origin !== new URL(request.url).origin) {
-      return NextResponse.json(
-        { error: "درخواست غیرمجاز است" },
-        { status: 403 },
-      );
-    }
+console.log("ADMIN LOGIN ORIGIN CHECK:", {
+  origin,
+  requestOrigin,
+  fetchSite,
+  forwardedHost: request.headers.get("x-forwarded-host"),
+  forwardedProto: request.headers.get("x-forwarded-proto"),
+});
 
+if (origin && origin !== requestOrigin) {
+  return NextResponse.json(
+    { error: "درخواست غیرمجاز است" },
+    { status: 403 },
+  );
+}
+
+if (fetchSite === "cross-site") {
+  return NextResponse.json(
+    { error: "درخواست غیرمجاز است" },
+    { status: 403 },
+  );
+}
     if (request.headers.get("sec-fetch-site") === "cross-site") {
       return NextResponse.json(
         { error: "درخواست غیرمجاز است" },
