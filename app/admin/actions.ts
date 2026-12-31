@@ -228,12 +228,7 @@ export async function saveProduct(
       : slugify(code || String(formData.get("name") || ""));
 
     const imageValue = formData.get("image");
-    console.log("[BARLI IMAGE DEBUG]", {
-      isFile: imageValue instanceof File,
-      name: imageValue instanceof File ? imageValue.name : null,
-      size: imageValue instanceof File ? imageValue.size : null,
-      type: imageValue instanceof File ? imageValue.type : null,
-    });
+    
     let imagePath = existing?.image || "";
     let imageBuffer: Buffer | null = null;
     let imageMime = "";
@@ -247,12 +242,7 @@ export async function saveProduct(
       }
 
       imageBuffer = Buffer.from(await imageValue.arrayBuffer());
-      console.log("[IMAGE SIGNATURE DEBUG]", {
-        length: imageBuffer.length,
-        firstBytes: Array.from(imageBuffer.subarray(0, 16)),
-        hex: imageBuffer.subarray(0, 16).toString("hex"),
-        detected: detectImageType(imageBuffer),
-      });
+     
       const detectedType = detectImageType(imageBuffer);
 
       if (!detectedType) {
