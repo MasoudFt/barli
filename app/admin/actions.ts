@@ -5,11 +5,12 @@ import { randomUUID } from "node:crypto";
 import { revalidatePath } from "next/cache";
 import { redirect } from "next/navigation";
 import { cookies } from "next/headers";
-import { mkdir, rm, writeFile } from "node:fs/promises";
+import { rm } from "node:fs/promises";
 import path from "node:path";
 import { Prisma } from "@/src/generated/prisma/client";
 import { timingSafeEqual } from "node:crypto";
 import { prisma } from "@/src/lib/prisma";
+import { uploadFile, deleteFile } from "@/src/lib/storage";
 import {
   ADMIN_COOKIE,
   createAdminToken,
@@ -203,7 +204,7 @@ export async function saveProduct(
   formData: FormData,
 ): Promise<SaveProductState> {
   const id = String(formData.get("id") || "");
-  let uploadedImagePath: string | null = null;
+  let uploadedStorageKey: string | null = null;
 
   try {
     await requireAdmin();
@@ -227,11 +228,15 @@ export async function saveProduct(
       : slugify(code || String(formData.get("name") || ""));
 
     const imageValue = formData.get("image");
-
+    console.log("[BARLI IMAGE DEBUG]", {
+      isFile: imageValue instanceof File,
+      name: imageValue instanceof File ? imageValue.name : null,
+      size: imageValue instanceof File ? imageValue.size : null,
+      type: imageValue instanceof File ? imageValue.type : null,
+    });
     let imagePath = existing?.image || "";
     let imageBuffer: Buffer | null = null;
-    let imageDirectory = "";
-    let imageExtension = "";
+    let imageMime = "";
 
     if (imageValue instanceof File && imageValue.size > 0) {
       if (imageValue.size > MAX_IMAGE_SIZE) {
@@ -242,7 +247,12 @@ export async function saveProduct(
       }
 
       imageBuffer = Buffer.from(await imageValue.arrayBuffer());
-
+      console.log("[IMAGE SIGNATURE DEBUG]", {
+        length: imageBuffer.length,
+        firstBytes: Array.from(imageBuffer.subarray(0, 16)),
+        hex: imageBuffer.subarray(0, 16).toString("hex"),
+        detected: detectImageType(imageBuffer),
+      });
       const detectedType = detectImageType(imageBuffer);
 
       if (!detectedType) {
@@ -252,27 +262,18 @@ export async function saveProduct(
         };
       }
 
-      if (
-        imageValue.type &&
-        imageValue.type !== detectedType.mime
-      ) {
+      if (imageValue.type && imageValue.type !== detectedType.mime) {
         return {
           ok: false,
           message: "نوع واقعی تصویر با نوع فایل ارسالی مطابقت ندارد.",
         };
       }
 
-      imageExtension = detectedType.extension;
+      imageMime = detectedType.mime;
 
-      const fileName = `${randomUUID()}${imageExtension}`;
+      const fileName = `${randomUUID()}${detectedType.extension}`;
 
-      imageDirectory = path.join(PRODUCT_IMAGE_ROOT, slug);
-
-      const absoluteImagePath = path.join(imageDirectory, fileName);
-
-      imagePath = `/images/products/${slug}/${fileName}`;
-
-      uploadedImagePath = absoluteImagePath;
+      uploadedStorageKey = `products/${slug}/${fileName}`;
     } else if (imageValue !== null && !(imageValue instanceof File)) {
       return {
         ok: false,
@@ -298,7 +299,7 @@ export async function saveProduct(
       sizes: formData.get("sizes") || "S، M، L، XL",
       price: formData.get("price"),
       sortOrder: formData.get("sortOrder") ?? formData.get("order"),
-      image: imagePath,
+      image: uploadedStorageKey || imagePath
     };
 
     const validated = validateProductInput(
@@ -343,46 +344,46 @@ export async function saveProduct(
       };
     }
 
-    // ابتدا فایل جدید ذخیره می‌شود؛ تصویر قبلی هنوز حذف نمی‌شود.
-    if (imageBuffer && uploadedImagePath) {
-      await mkdir(imageDirectory, { recursive: true });
+    let finalData = validated.data;
 
-      await writeFile(uploadedImagePath, imageBuffer, {
-        flag: "wx",
-      });
+    // ابتدا تصویر جدید در Object Storage آپلود می‌شود.
+    if (imageBuffer && uploadedStorageKey) {
+      const publicImageUrl = await uploadFile(
+        uploadedStorageKey,
+        imageBuffer,
+        imageMime,
+      );
+
+      finalData = {
+        ...validated.data,
+        image: publicImageUrl,
+      };
     }
 
+    // سپس محصول در دیتابیس ذخیره می‌شود.
     if (existing) {
       await prisma.product.update({
         where: { id },
-        data: validated.data,
+        data: finalData,
       });
     } else {
       await prisma.product.create({
-        data: validated.data,
+        data: finalData,
       });
     }
 
-    // فقط پس از موفقیت ذخیره محصول، تصویر قبلی حذف می‌شود.
-    if (uploadedImagePath && existing?.image) {
-      const oldImagePath = getManagedImagePath(existing.image);
-
-      if (oldImagePath && oldImagePath !== uploadedImagePath) {
-        await rm(oldImagePath, { force: true }).catch((error) => {
-          console.error("Old product image cleanup failed:", error);
-        });
-      }
-    }
+    // از این لحظه تصویر جدید متعلق به محصول ثبت‌شده است.
+    // دیگر در صورت خطای بعدی نباید حذف شود.
+    uploadedStorageKey = null;
 
     revalidatePath("/");
     revalidatePath("/clothing");
     revalidatePath("/admin");
 
-    uploadedImagePath = null;
   } catch (error) {
-    // اگر ذخیره محصول شکست خورد، فایل جدید پاک می‌شود.
-    if (uploadedImagePath) {
-      await rm(uploadedImagePath, { force: true }).catch((cleanupError) => {
+    // اگر ذخیره محصول شکست خورد، تصویر جدید پاک می‌شود.
+    if (uploadedStorageKey) {
+      await deleteFile(uploadedStorageKey).catch((cleanupError) => {
         console.error("New product image cleanup failed:", cleanupError);
       });
     }
@@ -417,6 +418,8 @@ export async function saveProduct(
   };
 }
 
+
+
 export async function deleteProduct(formData: FormData) {
   await requireAdmin();
 
@@ -435,6 +438,37 @@ export async function deleteProduct(formData: FormData) {
     where: { id },
   });
 
+  // حذف تصویر از Object Storage
+  if (product.image) {
+    try {
+      const publicUrl = process.env.S3_PUBLIC_URL;
+      const bucket = process.env.S3_BUCKET;
+
+      if (publicUrl && bucket) {
+        const imageUrl = new URL(product.image);
+        const storageUrl = new URL(publicUrl);
+
+        const prefix = `/${bucket}/`;
+
+        if (
+          imageUrl.origin === storageUrl.origin &&
+          imageUrl.pathname.startsWith(prefix)
+        ) {
+          const key = decodeURIComponent(
+            imageUrl.pathname.slice(prefix.length),
+          );
+
+          if (key) {
+            await deleteFile(key);
+          }
+        }
+      }
+    } catch (error) {
+      console.error("Object Storage image cleanup failed:", error);
+    }
+  }
+
+  // پاک‌سازی تصویرهای قدیمی روی دیسک محلی
   const imagePath = getManagedImagePath(product.image);
 
   if (imagePath) {
@@ -449,3 +483,4 @@ export async function deleteProduct(formData: FormData) {
 
   redirect("/admin");
 }
+

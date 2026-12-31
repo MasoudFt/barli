@@ -1,7 +1,9 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
-  experimental: { agentFeedback: true,  cpus: 1, },
+  experimental: { agentFeedback: true,  cpus: 1, serverActions: {
+    bodySizeLimit: "6mb",
+  } },
   cacheComponents: true,
   partialPrefetching: true,
   allowedDevOrigins: [
