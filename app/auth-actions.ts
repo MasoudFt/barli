@@ -20,6 +20,25 @@ function getStringField(formData: FormData, key: string): string | null {
   return typeof value === "string" ? value.trim() : null;
 }
 
+function getPasswordField(formData: FormData): string | null {
+  const value = formData.get("password");
+  return typeof value === "string" ? value : null;
+}
+
+function normalizePhone(value: string): string {
+  const digits = value.replace(/\D/g, "");
+
+  if (digits.startsWith("0098")) return `0${digits.slice(4)}`;
+  if (digits.startsWith("98")) return `0${digits.slice(2)}`;
+  if (digits.startsWith("9") && digits.length === 10) return `0${digits}`;
+
+  return digits;
+}
+
+function isValidPhone(phone: string): boolean {
+  return /^09\d{9}$/.test(phone);
+}
+
 function isPrismaError(error: unknown, code: string): boolean {
   return (
     typeof error === "object" &&
@@ -52,51 +71,28 @@ async function setUserSession(userId: string) {
 
 export async function register(formData: FormData) {
   const name = getStringField(formData, "name");
-  const email = getStringField(formData, "email")?.toLowerCase();
-  const phone = getStringField(formData, "phone");
-  const address = getStringField(formData, "address");
-  const password = getStringField(formData, "password");
+  const phoneValue = getStringField(formData, "phone");
+  const address = getStringField(formData, "address") ?? "";
+  const password = getPasswordField(formData);
 
-  if (
-    name === null ||
-    email === undefined ||
-    phone === null ||
-    address === null ||
-    password === null
-  ) {
-    redirect("/auth/register?error=invalid");
-  }
+  const phone = phoneValue ? normalizePhone(phoneValue) : "";
 
   if (
     !name ||
     name.length > 100 ||
-    !email ||
-    email.length > 254 ||
-    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
-    phone.length > 30 ||
+    !isValidPhone(phone) ||
+    !password ||
+    password.length < 8 ||
+    password.length > 1024 ||
     address.length > 500
   ) {
     redirect("/auth/register?error=invalid");
   }
 
-  if (password.length < 8 || password.length > 1024) {
-    redirect("/auth/register?error=weak");
-  }
-
   try {
-    const existing = await prisma.user.findUnique({
-      where: { email },
-      select: { id: true },
-    });
-
-    if (existing) {
-      redirect("/auth/register?error=exists");
-    }
-
     const user = await prisma.user.create({
       data: {
         name,
-        email,
         phone,
         address,
         password: hashPassword(password),
@@ -105,7 +101,6 @@ export async function register(formData: FormData) {
     });
 
     await setUserSession(user.id);
-
     redirect("/dashboard");
   } catch (error) {
     if (isRedirectError(error)) throw error;
@@ -120,13 +115,13 @@ export async function register(formData: FormData) {
 }
 
 export async function login(formData: FormData) {
-  const email = getStringField(formData, "email")?.toLowerCase();
-  const password = getStringField(formData, "password");
+  const phoneValue = getStringField(formData, "phone");
+  const password = getPasswordField(formData);
+
+  const phone = phoneValue ? normalizePhone(phoneValue) : "";
 
   if (
-    !email ||
-    email.length > 254 ||
-    !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email) ||
+    !isValidPhone(phone) ||
     !password ||
     password.length > 1024
   ) {
@@ -135,7 +130,7 @@ export async function login(formData: FormData) {
 
   try {
     const user = await prisma.user.findUnique({
-      where: { email },
+      where: { phone },
       select: {
         id: true,
         password: true,
@@ -147,7 +142,6 @@ export async function login(formData: FormData) {
     }
 
     await setUserSession(user.id);
-
     redirect("/dashboard");
   } catch (error) {
     if (isRedirectError(error)) throw error;
@@ -183,16 +177,17 @@ export async function updateProfile(formData: FormData) {
   }
 
   const name = getStringField(formData, "name");
-  const phone = getStringField(formData, "phone");
+  const phoneValue = getStringField(formData, "phone");
   const address = getStringField(formData, "address");
+
+  const phone = phoneValue ? normalizePhone(phoneValue) : "";
 
   if (
     name === null ||
-    phone === null ||
     address === null ||
     !name ||
     name.length > 100 ||
-    phone.length > 30 ||
+    !isValidPhone(phone) ||
     address.length > 500
   ) {
     redirect("/dashboard?error=invalid");
@@ -215,6 +210,10 @@ export async function updateProfile(formData: FormData) {
 
     if (isPrismaError(error, "P2025")) {
       redirect("/auth/login");
+    }
+
+    if (isPrismaError(error, "P2002")) {
+      redirect("/dashboard?error=phone-exists");
     }
 
     console.error("Profile update failed:", error);

@@ -3,7 +3,7 @@ import { connection } from "next/server";
 import { cookies } from "next/headers";
 import { prisma } from "@/src/lib/prisma";
 import { USER_COOKIE, verifyUserToken } from "@/lib/auth";
-
+export const instant = false;
 export default async function DashboardPage() {
   await connection();
   const cookieStore = await cookies();
